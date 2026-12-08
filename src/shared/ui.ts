@@ -335,7 +335,7 @@ function renderModal(options: SwalOptions): void {
   textEl.textContent = opts.text ?? '';
   textEl.style.display = textEl.textContent ? '' : 'none';
 
-  contentEl.innerHTML = '';
+  contentEl.replaceChildren();
   if (typeof opts.content === 'string') {
     contentEl.textContent = opts.content;
   } else if (opts.content instanceof HTMLElement) {
@@ -349,7 +349,7 @@ function renderModal(options: SwalOptions): void {
 
   activeModal.closeOnClickOutside = opts.closeOnClickOutside !== false;
 
-  actionsEl.innerHTML = '';
+  actionsEl.replaceChildren();
   const buttons = opts.buttons && Object.keys(opts.buttons).length
     ? opts.buttons
     : opts.showCancelButton

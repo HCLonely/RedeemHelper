@@ -4,7 +4,7 @@
 // @author          HCLonely
 // @description     统一的游戏 Key 提取与领取辅助脚本，聚合了 Steam / IndieGala / itch.io。
 // @description:en  Unified helper for extracting and redeeming game keys.
-// @version         4.1.5
+// @version         4.1.6
 // @supportURL      https://github.com/HCLonely/RedeemHelper/issues
 // @homepageURL     https://github.com/HCLonely/RedeemHelper
 // @updateURL       https://github.com/HCLonely/RedeemHelper/blob/main/RedeemHelper.user.js?raw=true
@@ -392,7 +392,7 @@
     iconEl.style.display = opts.icon ? "" : "none";
     textEl.textContent = opts.text ?? "";
     textEl.style.display = textEl.textContent ? "" : "none";
-    contentEl.innerHTML = "";
+    contentEl.replaceChildren();
     if (typeof opts.content === "string") {
       contentEl.textContent = opts.content;
     } else if (opts.content instanceof HTMLElement) {
@@ -403,7 +403,7 @@
     const tone = getModalTone(opts.icon);
     activeModal.modal.className = `rh-modal${opts.className ? ` ${opts.className}` : ""}${toneClass ? ` ${toneClass}` : ""}`;
     activeModal.closeOnClickOutside = opts.closeOnClickOutside !== false;
-    actionsEl.innerHTML = "";
+    actionsEl.replaceChildren();
     const buttons = opts.buttons && Object.keys(opts.buttons).length ? opts.buttons : opts.showCancelButton ? {
       confirm: opts.confirmButtonText || "确定",
       cancel: opts.cancelButtonText || "取消"
@@ -2861,6 +2861,9 @@ ${details}` : message);
   function showSwalMessage(options) {
     return showModal({ className: "swal-user", closeOnClickOutside: false, ...options });
   }
+  function showCountryError(title) {
+    void showSwalMessage({ title, icon: "error", closeOnClickOutside: true, buttons: { confirm: "关闭" } });
+  }
   function htmlToElement3(html) {
     const template = document.createElement("template");
     template.innerHTML = html.trim();
@@ -3067,7 +3070,7 @@ ${details}` : message);
         return;
       }
       showCountryChangeDialog(currentArea, areas);
-    }).catch(() => showSwalMessage({ title: "获取当前国家/地区失败！", icon: "error" }));
+    }).catch(() => showCountryError("获取当前国家/地区失败！"));
     showSwalMessage({ title: "正在获取当前国家/地区...", icon: "info" });
   }
   function fetchCartData() {
@@ -3117,7 +3120,7 @@ ${details}` : message);
       radio.value = area;
       radio.checked = area.toUpperCase() === currentArea.toUpperCase();
       radio.addEventListener("change", () => {
-        if (radio.checked) changeCountry(radio.value);
+        if (radio.checked) void changeCountry(radio.value);
       });
       const name = document.createElement("span");
       name.className = "rh-country-code";
@@ -3138,25 +3141,30 @@ ${details}` : message);
       buttons: { confirm: "关闭" }
     });
   }
-  function changeCountry(country) {
-    showSwalMessage({ closeOnClickOutside: false, icon: "info", title: "正在更换国家/地区..." });
-    void request({
+  async function changeCountry(country) {
+    void showSwalMessage({ icon: "info", title: "正在更换国家/地区...", buttons: { confirm: "关闭" } });
+    const response = await request({
       url: "https://store.steampowered.com/country/setcountry",
       method: "POST",
       data: new URLSearchParams({ sessionid: getSteamSessionID() || safeGlobalSessionID(), cc: country }),
       headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" }
-    }).then(() => {
-      void fetchCartData().then((data) => {
-        const { currentArea, areas } = parseCartData(data);
-        if (currentArea === country) {
-          showSwalMessage({ title: "更换成功！", icon: "success" }).then(() => {
-            showCountryChangeDialog(currentArea, areas ?? []);
-          });
-        } else {
-          showSwalMessage({ title: "更换失败！", icon: "error" });
-        }
-      }).catch(() => showSwalMessage({ title: "获取当前国家/地区失败！", icon: "error" }));
     });
+    if (!response.ok) {
+      showCountryError("更换失败！");
+      return;
+    }
+    const cart = await fetchCartData().then(parseCartData).catch(() => null);
+    if (!cart?.currentArea) {
+      showCountryError("获取当前国家/地区失败！");
+      return;
+    }
+    const { currentArea, areas } = cart;
+    if (currentArea !== country) {
+      showCountryError("更换失败！");
+      return;
+    }
+    await showSwalMessage({ title: "更换成功！", icon: "success" });
+    showCountryChangeDialog(currentArea, areas ?? []);
   }
 
   // src/modules/steam/redeem.ts

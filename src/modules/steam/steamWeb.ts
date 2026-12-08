@@ -27,6 +27,10 @@ function showSwalMessage(options: SwalOptions): Promise<unknown> {
   return showModal({ className: 'swal-user', closeOnClickOutside: false, ...options });
 }
 
+function showCountryError(title: string): void {
+  void showSwalMessage({ title, icon: 'error', closeOnClickOutside: true, buttons: { confirm: '关闭' } });
+}
+
 function htmlToElement(html: string): HTMLElement {
   const template = document.createElement('template');
   template.innerHTML = html.trim();
@@ -264,7 +268,7 @@ export function changeStoreCountryFlow(): void {
       }
       showCountryChangeDialog(currentArea, areas);
     })
-    .catch(() => showSwalMessage({ title: '获取当前国家/地区失败！', icon: 'error' }));
+    .catch(() => showCountryError('获取当前国家/地区失败！'));
 
   showSwalMessage({ title: '正在获取当前国家/地区...', icon: 'info' });
 }
@@ -323,7 +327,7 @@ function showCountryChangeDialog(currentArea: string, areas: string[]): void {
     radio.value = area;
     radio.checked = area.toUpperCase() === currentArea.toUpperCase();
     radio.addEventListener('change', () => {
-      if (radio.checked) changeCountry(radio.value);
+      if (radio.checked) void changeCountry(radio.value);
     });
 
     const name = document.createElement('span');
@@ -349,27 +353,33 @@ function showCountryChangeDialog(currentArea: string, areas: string[]): void {
   });
 }
 
-export function changeCountry(country: string): void {
-  showSwalMessage({ closeOnClickOutside: false, icon: 'info', title: '正在更换国家/地区...' });
-  void request({
+export async function changeCountry(country: string): Promise<void> {
+  void showSwalMessage({ icon: 'info', title: '正在更换国家/地区...', buttons: { confirm: '关闭' } });
+  const response = await request({
     url: 'https://store.steampowered.com/country/setcountry',
     method: 'POST',
     data: new URLSearchParams({ sessionid: getSteamSessionID() || safeGlobalSessionID(), cc: country }),
     headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' }
-  }).then(() => {
-    void fetchCartData()
-      .then((data) => {
-        const { currentArea, areas } = parseCartData(data);
-        if (currentArea === country) {
-          showSwalMessage({ title: '更换成功！', icon: 'success' }).then(() => {
-            showCountryChangeDialog(currentArea, areas ?? []);
-          });
-        } else {
-          showSwalMessage({ title: '更换失败！', icon: 'error' });
-        }
-      })
-      .catch(() => showSwalMessage({ title: '获取当前国家/地区失败！', icon: 'error' }));
   });
+  if (!response.ok) {
+    showCountryError('更换失败！');
+    return;
+  }
+
+  const cart = await fetchCartData().then(parseCartData).catch(() => null);
+  if (!cart?.currentArea) {
+    showCountryError('获取当前国家/地区失败！');
+    return;
+  }
+
+  const { currentArea, areas } = cart;
+  if (currentArea !== country) {
+    showCountryError('更换失败！');
+    return;
+  }
+
+  await showSwalMessage({ title: '更换成功！', icon: 'success' });
+  showCountryChangeDialog(currentArea, areas ?? []);
 }
 
 export const cc = changeStoreCountryFlow;
